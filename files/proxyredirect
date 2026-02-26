@@ -1,0 +1,56 @@
+#!/bin/sh /etc/rc.common
+
+START=99
+STOP=10
+
+CONF="/etc/redsocks_custom.conf"
+PIDFILE="/var/run/redsocks.pid"
+SETTINGS="/etc/proxy_settings"
+
+gen_conf() {
+    . "$SETTINGS"
+    PROXY_TYPE="${PROXY_TYPE:-socks5}"
+    printf 'base {\n log_debug = off;\n log_info = on;\n log = "syslog:daemon";\n daemon = on;\n redirector = iptables;\n}\nredsocks {\n local_ip = 0.0.0.0;\n local_port = 12345;\n ip = %s;\n port = %s;\n type = %s;\n' "$PROXY_IP" "$PROXY_PORT" "$PROXY_TYPE" > "$CONF"
+    if [ -n "$PROXY_LOGIN" ] && [ -n "$PROXY_PASS" ]; then
+        printf ' login = "%s";\n password = "%s";\n' "$PROXY_LOGIN" "$PROXY_PASS" >> "$CONF"
+    fi
+    printf '}\n' >> "$CONF"
+}
+
+start() {
+    [ ! -f "$SETTINGS" ] && { echo "No proxy settings. Go to http://192.168.1.1/proxy.html"; return 1; }
+    . "$SETTINGS"
+    [ -z "$PROXY_IP" ] && { echo "PROXY_IP not set"; return 1; }
+    [ -z "$PROXY_PORT" ] && { echo "PROXY_PORT not set"; return 1; }
+
+    echo "Starting proxy redirect -> $PROXY_IP:$PROXY_PORT..."
+    gen_conf
+    redsocks -c "$CONF" -p "$PIDFILE"
+    sleep 1
+
+    iptables -t nat -N REDSOCKS 2>/dev/null
+    iptables -t nat -F REDSOCKS
+    iptables -t nat -A REDSOCKS -d 0.0.0.0/8 -j RETURN
+    iptables -t nat -A REDSOCKS -d 10.0.0.0/8 -j RETURN
+    iptables -t nat -A REDSOCKS -d 127.0.0.0/8 -j RETURN
+    iptables -t nat -A REDSOCKS -d 169.254.0.0/16 -j RETURN
+    iptables -t nat -A REDSOCKS -d 172.16.0.0/12 -j RETURN
+    iptables -t nat -A REDSOCKS -d 192.168.0.0/16 -j RETURN
+    iptables -t nat -A REDSOCKS -d 224.0.0.0/4 -j RETURN
+    iptables -t nat -A REDSOCKS -d 240.0.0.0/4 -j RETURN
+    iptables -t nat -A REDSOCKS -p tcp -j REDIRECT --to-ports 12345
+    iptables -t nat -D PREROUTING -i br-lan -p tcp -j REDSOCKS 2>/dev/null
+    iptables -t nat -A PREROUTING -i br-lan -p tcp -j REDSOCKS
+
+    echo "Proxy redirect ENABLED"
+}
+
+stop() {
+    echo "Stopping proxy redirect..."
+    iptables -t nat -D PREROUTING -i br-lan -p tcp -j REDSOCKS 2>/dev/null
+    iptables -t nat -F REDSOCKS 2>/dev/null
+    iptables -t nat -X REDSOCKS 2>/dev/null
+    [ -f "$PIDFILE" ] && kill $(cat "$PIDFILE") 2>/dev/null && rm -f "$PIDFILE"
+    killall redsocks 2>/dev/null
+    echo "Proxy redirect DISABLED"
+}

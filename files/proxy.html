@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proxy Settings</title>
+<style>
+body{margin:0;padding:0;font-family:Arial,sans-serif;background:#1a1a2e;display:flex;justify-content:center;align-items:center;min-height:100vh}
+.box{background:#16213e;padding:32px;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.3);width:380px}
+h2{color:#e94560;margin:0 0 20px;text-align:center}
+label{color:#a5a5a5;font-size:13px;display:block;margin-top:12px}
+input,select{width:100%;padding:10px;margin-top:4px;border:1px solid #0f3460;border-radius:6px;background:#1a1a2e;color:#fff;font-size:14px;box-sizing:border-box}
+.row{display:flex;gap:10px}
+.row>div{flex:1}
+.btns{display:flex;gap:10px;margin-top:20px}
+button{flex:1;padding:12px;border:none;border-radius:8px;font-size:15px;cursor:pointer;font-weight:bold}
+.btn-on{background:#00b894;color:#fff}
+.btn-off{background:#e94560;color:#fff}
+.btn-save{background:#0984e3;color:#fff}
+.btn-on:hover{background:#00a381}
+.btn-off:hover{background:#c73e54}
+.btn-save:hover{background:#0770c2}
+.status{text-align:center;margin-top:14px;padding:10px;border-radius:6px;font-size:14px;display:none}
+.status.ok{display:block;background:#00b89433;color:#00b894}
+.status.err{display:block;background:#e9456033;color:#e94560}
+.status.info{display:block;background:#0984e333;color:#74b9ff}
+</style>
+</head>
+<body>
+<div class="box">
+<h2>Proxy Settings</h2>
+<form id="f">
+<label>Proxy Type</label>
+<select name="type" id="type">
+<option value="socks5">SOCKS5</option>
+<option value="socks4">SOCKS4</option>
+<option value="http-connect">HTTP CONNECT</option>
+<option value="http-relay">HTTP Relay</option>
+</select>
+<div class="row">
+<div><label>Proxy IP</label><input name="ip" id="ip" placeholder="1.2.3.4" required></div>
+<div><label>Port</label><input name="port" id="port" placeholder="1080" required></div>
+</div>
+<div class="row">
+<div><label>Login (optional)</label><input name="login" id="login" placeholder="user"></div>
+<div><label>Password (optional)</label><input name="pass" id="pass" type="password" placeholder="pass"></div>
+</div>
+<div class="btns">
+<button type="button" class="btn-save" onclick="save()">Save</button>
+<button type="button" class="btn-on" onclick="act('start')">ON</button>
+<button type="button" class="btn-off" onclick="act('stop')">OFF</button>
+</div>
+</form>
+<div class="status" id="st"></div>
+</div>
+<script>
+function show(msg,cls){var s=document.getElementById('st');s.textContent=msg;s.className='status '+cls;setTimeout(function(){s.className='status';},4000);}
+function save(){
+  var d='type='+encodeURIComponent(document.getElementById('type').value)
+    +'&ip='+encodeURIComponent(document.getElementById('ip').value)
+    +'&port='+encodeURIComponent(document.getElementById('port').value)
+    +'&login='+encodeURIComponent(document.getElementById('login').value)
+    +'&pass='+encodeURIComponent(document.getElementById('pass').value)
+    +'&action=save';
+  var x=new XMLHttpRequest();
+  x.open('POST','/cgi-bin/proxyctl');
+  x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+  x.onload=function(){show(x.responseText,x.status==200?'ok':'err');};
+  x.onerror=function(){show('Error','err');};
+  x.send(d);
+}
+function act(a){
+  var x=new XMLHttpRequest();
+  x.open('POST','/cgi-bin/proxyctl');
+  x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+  x.onload=function(){show(x.responseText,x.status==200?'ok':'err');};
+  x.onerror=function(){show('Error','err');};
+  x.send('action='+a);
+}
+(function(){
+  var x=new XMLHttpRequest();
+  x.open('GET','/cgi-bin/proxyctl?action=status');
+  x.onload=function(){
+    try{var j=JSON.parse(x.responseText);
+      if(j.ip)document.getElementById('ip').value=j.ip;
+      if(j.port)document.getElementById('port').value=j.port;
+      if(j.login)document.getElementById('login').value=j.login;
+      if(j.pass)document.getElementById('pass').value=j.pass;
+      if(j.type)document.getElementById('type').value=j.type;
+      if(j.running)show('Proxy is ON','ok');else show('Proxy is OFF','info');
+    }catch(e){}
+  };
+  x.send();
+})();
+</script>
+</body>
+</html>

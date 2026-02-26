@@ -1,0 +1,67 @@
+#!/bin/sh
+
+SETTINGS="/etc/proxy_settings"
+
+urldecode() {
+    echo -e "$(echo "$1" | sed 's/+/ /g;s/%\([0-9a-fA-F][0-9a-fA-F]\)/\\x\1/g')"
+}
+
+get_param() {
+    echo "$POSTDATA" | tr '&' '\n' | grep "^$1=" | head -1 | cut -d= -f2-
+}
+
+if [ "$REQUEST_METHOD" = "GET" ]; then
+    echo "Content-Type: application/json"
+    echo ""
+    RUNNING="false"
+    pidof redsocks >/dev/null 2>&1 && RUNNING="true"
+    if [ -f "$SETTINGS" ]; then
+        . "$SETTINGS"
+        printf '{"ip":"%s","port":"%s","login":"%s","pass":"%s","type":"%s","running":%s}' \
+            "$PROXY_IP" "$PROXY_PORT" "$PROXY_LOGIN" "$PROXY_PASS" "$PROXY_TYPE" "$RUNNING"
+    else
+        printf '{"ip":"","port":"","login":"","pass":"","type":"socks5","running":%s}' "$RUNNING"
+    fi
+    exit 0
+fi
+
+read -r POSTDATA
+
+ACTION=$(urldecode "$(get_param action)")
+
+case "$ACTION" in
+    save)
+        P_TYPE=$(urldecode "$(get_param type)")
+        P_IP=$(urldecode "$(get_param ip)")
+        P_PORT=$(urldecode "$(get_param port)")
+        P_LOGIN=$(urldecode "$(get_param login)")
+        P_PASS=$(urldecode "$(get_param pass)")
+
+        cat > "$SETTINGS" << SEOF
+PROXY_TYPE="$P_TYPE"
+PROXY_IP="$P_IP"
+PROXY_PORT="$P_PORT"
+PROXY_LOGIN="$P_LOGIN"
+PROXY_PASS="$P_PASS"
+SEOF
+
+        echo "Content-Type: text/plain"
+        echo ""
+        echo "Settings saved"
+        ;;
+    start)
+        echo "Content-Type: text/plain"
+        echo ""
+        /etc/init.d/proxyredirect start 2>&1
+        ;;
+    stop)
+        echo "Content-Type: text/plain"
+        echo ""
+        /etc/init.d/proxyredirect stop 2>&1
+        ;;
+    *)
+        echo "Content-Type: text/plain"
+        echo ""
+        echo "Unknown action"
+        ;;
+esac
